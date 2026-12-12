@@ -95,6 +95,15 @@ eselect gnome-shell-extensions enable gdx-dock@zerox80.github.io
 # Picks up the overrides under /usr/share/glib-2.0/schemas (pinned apps).
 glib-compile-schemas /usr/share/glib-2.0/schemas
 
+# The dock opens GNOME Console. Portage must have left out VTE's test
+# terminal, including the xdg-terminal-exec symlink even if it is dangling.
+test -x /usr/bin/kgx && test -f /usr/share/applications/org.gnome.Console.desktop ||
+    { echo "GNOME Console is missing" >&2; exit 1; }
+for path in /usr/bin/vte-2.91-gtk4 /usr/share/{applications,xdg-terminals}/org.gnome.Vte.App.Gtk4.desktop; do
+    [ ! -e "$path" ] && [ ! -L "$path" ] ||
+        { echo "unexpected VTE test terminal file: $path" >&2; exit 1; }
+done
+
 # --- installer ---------------------------------------------------------------
 # The installer's window, built from installer/app (stage installer-app).
 test -x /usr/lib/oboro-installer/app/oboro-installer ||
