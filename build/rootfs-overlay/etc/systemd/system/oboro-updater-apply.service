@@ -7,6 +7,10 @@ Wants=network-online.target
 [Service]
 Type=exec
 Environment=PYTHONPATH=/usr/lib/oboro-updater
+# sexy-oom passes over whatever has a negative value: an update that is ended
+# in the middle leaves packages half installed. No lower than this, so that the
+# kernel, which comes last, still picks by size.
+OOMScoreAdjust=-1
 # The machine does not go to sleep in the middle of an installation. Switching
 # it off stays possible: the installation is picked up again at the next start.
 ExecStart=/usr/bin/systemd-inhibit --what=sleep:idle --who="Oboro OS updater" \

@@ -1,2 +1,5 @@
 gnome-extra/gnome-shell-extension-gdx-dock
 gui-libs/libinput-scroll-shim
+# Ends the processes that fill the memory, before the desktop stalls, and
+# sets up zram as the only swap. Switched on in configure-rootfs.sh.
+sys-apps/sexy-oom

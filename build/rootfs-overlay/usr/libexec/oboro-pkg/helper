@@ -1,5 +1,9 @@
 #!/bin/bash
 # The package installer's privileged side. The window starts it through
 # pkexec, which asks for an administrator's password every time.
+# It runs among the user's programs (pkexec opens no session of its own), where
+# sexy-oom may end what fills the memory. It passes over a negative value, which
+# Portage inherits from here: a package must not stay half installed.
+echo -1 2>/dev/null > /proc/self/oom_score_adj || true
 export PYTHONPATH=/usr/lib/oboro-pkg
 exec /usr/bin/python3 -m oboro_pkg "$@"

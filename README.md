@@ -24,6 +24,7 @@ Early. The table says what exists and how far it has been verified.
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
 | The same in a compatibility environment (Ubuntu or Fedora container) | Written and unit-tested against a stand-in for podman; **not yet run in a VM** |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
+| Memory guard (sexy-oom, `overlay/`) | Preinstalled and switched on, off in the live session. Tried in VMs with the package laid over the 0.9.0 ISO: a program that fills the memory is ended at 90 % and the desktop goes on, and a process with the updater's protection is passed over. The self-test checks that it runs on an installed system and not on the medium. An ISO with it has not been built yet, and `emerge` itself has not been run into full memory |
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 | Secure Boot | Stays on: the ISO and installed systems start through shim, signed by Microsoft. In VMs with Secure Boot on and Microsoft's keys: the live system and an installation in each of the three ways start, and the firmware's keys stay unchanged. See below |
@@ -123,6 +124,9 @@ file on the ESP, which systemd-stub hands over too, started them.
   power mode (balanced, performance, power saver) is in the quick settings:
   power-profiles-daemon runs, which GNOME needs for it and Gentoo's GNOME
   does not bring along.
+- **Full memory** does not freeze the desktop:
+  [sexy-oom](https://github.com/zerox80/sexy-oom) runs on every installed
+  system. See [below](#when-memory-runs-out).
 - **The start shows what it starts** (since 0.8.8). Up to 0.8.5 the screen
   went black when the boot menu's countdown ended and stayed so until the
   login screen: with a disk the TPM opens that is the whole start, and
@@ -238,7 +242,8 @@ file on the ESP, which systemd-stub hands over too, started them.
   and confirms administrative actions with their own password. The root
   account is locked.
 - **Packages of our own** live in [`overlay/`](overlay), a Portage repository
-  named `oboro`. Each ebuild pins an upstream commit and its checksum.
+  named `oboro`. Each ebuild pins an upstream commit or release and its
+  checksum.
 
 The dock declares which GNOME Shell releases it supports. Its package carries
 the same bound, so a GNOME upgrade is held back until the dock supports it.
@@ -442,7 +447,8 @@ anything else.
   the password as it is typed gets an image that shim refuses. On a computer
   started with legacy BIOS there is no Secure Boot, and `/boot` is not
   protected: whoever has the switched-off computer can change what it starts.
-- **Nothing of it goes elsewhere in the clear.** The system has no swap
+- **Nothing of it goes elsewhere in the clear.** The only swap is zram, which
+  is compressed memory and never reaches a disk. The system has no swap
   partition, and none is taken because of its type: systemd's
   `gpt-auto` generator would switch on any Linux swap partition on the disk
   that fstab does not name (another system's, or one put into the free space
@@ -1033,6 +1039,48 @@ Known limits:
   real `.run` file of a new series or a real NVIDIA card. Once the driver is
   held, it stays held until the mask file is deleted, also if the card is
   replaced.
+
+## When memory runs out
+
+Without help Linux reacts late to full memory: the desktop stands still for
+minutes before the kernel ends anything.
+[sexy-oom](https://github.com/zerox80/sexy-oom) steps in earlier. It is a
+package in [`overlay/`](overlay/sys-apps/sexy-oom), part of the image and
+switched on for everyone; the installer does not ask about it.
+
+- **zram.** The system had no swap at all. Now there is one in compressed
+  memory, as large as the RAM, made anew at every start.
+- **Slowing down first.** When a user's programs together use so much that
+  less than 15 % of the RAM would be left, they are slowed down. The desktop
+  itself is not among them.
+- **Ending programs from 90 %.** The system service then looks for the program
+  that filled the memory, whoever started it, and ends as many of its
+  processes as needed. If none stands out it takes the largest. When memory
+  fills up very fast it acts a little earlier. A notification says what was
+  ended.
+- **Updates are left alone.** sexy-oom passes over every process with a
+  negative `oom_score_adj`. The updater's services and the package installer's
+  helper carry -1, and everything they start inherits it, so no package stays
+  half installed because of it. The kernel's own last resort still sees them
+  with their full size.
+- **Not in the live session.** There an installation runs as root in the
+  background, and ending a part of it would do more harm than a slow desktop.
+  Both units have `ConditionKernelCommandLine=!rd.live.image`.
+
+`systemctl status sexy-oom` and `journalctl -u sexy-oom` show what it did.
+To go without it: `sudo systemctl disable --now sexy-oom` and
+`sudo systemctl --global disable sexy-oom`, then restart.
+
+Known limits:
+
+- What was not saved in a program that is ended is lost.
+- `emerge` started by hand in a terminal is not protected. If a large package
+  is compiled that way with little memory, a compiler process can be ended
+  and the build fails.
+- A virtual machine is one large process and often the first to go.
+- Systems installed before this do not get it with an update: the package set
+  and `overlay/` are copied at installation and nothing refreshes them yet.
+  For the same reason a newer sexy-oom reaches new installations only.
 
 ## Scroll speed
 

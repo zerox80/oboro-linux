@@ -1,0 +1,30 @@
+[Unit]
+Description=sexy-oom system service (ends processes from 90%% RAM in use, all users)
+# Not on the live medium: what a running installation unpacks and writes must
+# not be ended halfway.
+ConditionKernelCommandLine=!rd.live.image
+# Another tool that sets up zram goes first; its swap is then left as it is.
+After=zramswap.service zram-config.service zram-init.service zramd.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+# Swap in compressed memory, as large as the RAM, if there is no zram yet. The
+# service starts without it as well.
+ExecStartPre=-/usr/bin/sexy-oom _zram
+ExecStart=/usr/bin/sexy-oom _serve system 90
+RuntimeDirectory=sexy-oom
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=2
+RestartPreventExitStatus=2
+TimeoutStartSec=40
+TimeoutStopSec=10
+OOMScoreAdjust=-900
+Nice=-10
+LimitMEMLOCK=infinity
+NoNewPrivileges=yes
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target
