@@ -1,0 +1,26 @@
+[Unit]
+Description=sexy-oom (15%% RAM reserve, ends processes from 90%%)
+# Without the system service this one ends processes itself, so it stays off
+# on the live medium as well.
+ConditionKernelCommandLine=!rd.live.image
+ConditionUser=!@system
+Wants=app.slice
+After=app.slice
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+Slice=session.slice
+MemoryAccounting=yes
+ExecStart=/usr/bin/sexy-oom _serve app.slice 15 90
+ExecStopPost=/usr/bin/sexy-oom _reset app.slice
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=2
+TimeoutStartSec=40
+TimeoutStopSec=30
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

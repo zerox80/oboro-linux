@@ -39,7 +39,7 @@ systemctl enable gdm.service NetworkManager.service systemd-resolved.service blu
     distro-live-setup.service distro-selftest.service \
     distro-installtest.service distro-test-overlay.service distro-updatetest.service distro-pkgtest.service \
     oboro-updater-check.timer oboro-updater-resume.service oboro-updater-boot.service \
-    oboro-tpm-seal.service
+    oboro-tpm-seal.service sexy-oom.service
 systemctl set-default graphical.target
 # Started from a signed kernel image, systemd-boot-random-seed would write a
 # token into the firmware's variables (LoaderSystemToken): on an external disk
@@ -72,6 +72,17 @@ for unit in sockets.target.wants/pipewire.socket sockets.target.wants/pipewire-p
     [ -e "/etc/systemd/user/$unit" ] ||
         { echo "the sound server is not enabled for every user: $unit is missing" >&2; exit 1; }
 done
+# For every user: the part of sexy-oom that slows the user's own programs down
+# when memory gets short and shows what the system service has ended. Neither
+# part runs in the live session (their units say so).
+systemctl --global enable sexy-oom.service
+for unit in system/multi-user.target.wants user/default.target.wants; do
+    [ -e "/etc/systemd/$unit/sexy-oom.service" ] ||
+        { echo "nothing guards the memory: /etc/systemd/$unit/sexy-oom.service is missing" >&2; exit 1; }
+done
+# It has to be the only one: systemd-oomd would end programs by rules of its own.
+! systemctl is-enabled --quiet systemd-oomd.service 2>/dev/null ||
+    { echo "systemd-oomd is switched on next to sexy-oom" >&2; exit 1; }
 
 # --- administration ----------------------------------------------------------
 # The installer grants the first user sudo rights through a file in here.

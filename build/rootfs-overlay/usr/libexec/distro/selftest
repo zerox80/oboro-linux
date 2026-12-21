@@ -244,7 +244,9 @@ PY2
         "$resume file(s) of systemd-hibernate-resume in the initramfs of the kernel images"
     # A swap partition that is not in fstab (another system's, or one put in
     # the free space) is never used: the memory would go there in the clear.
-    swaps=$(swapon --show=NAME,TYPE --noheadings 2>/dev/null | awk '$2 == "partition" {print $1}' | xargs)
+    # zram, which swapon calls a partition too, is memory itself.
+    swaps=$(swapon --show=NAME,TYPE --noheadings 2>/dev/null |
+        awk '$2 == "partition" && $1 !~ "^/dev/zram[0-9]+$" {print $1}' | xargs)
     check "no swap found by its type" "$([ -z "$swaps" ] && echo ok || echo fail)" \
         "swap partitions in use: ${swaps:-none}$(blkid -t TYPE=swap -o device 2>/dev/null | xargs -r printf ' (present: %s)')"
     case " $running " in
@@ -618,6 +620,32 @@ if [ -e /run/systemd/tpm2-srk-public-key.pem ]; then
     anchored=$(grep -c 'NvPCRs.*initialized' <<<"$log")
     check "TPM setup" "$([ "$late" = masked ] && [ "$refused" = 0 ] && [ "$anchored" -ge 1 ] && echo ok || echo fail)" \
         "the late service is ${late:-missing}, unseals refused in this start: $refused, the initramfs set the NvPCRs up: $([ "$anchored" -ge 1 ] && echo yes || echo no)"
+fi
+
+# --- memory -------------------------------------------------------------------
+# An installed system has one guard against full memory, sexy-oom, and zram as
+# its only swap. In the live session it is there but does not run: it must not
+# end anything an installation needs.
+guard() { systemctl is-active sexy-oom.service 2>/dev/null; }
+guard_active() { [ "$(guard)" = active ]; }
+user_guard() { as_user systemctl --user is-active sexy-oom.service 2>/dev/null; }
+user_guard_active() { [ "$(user_guard)" = active ]; }
+zram_swap() { swapon --show=NAME,SIZE,PRIO --noheadings 2>/dev/null | grep '^/dev/zram' | xargs; }
+guard_enabled=$(systemctl is-enabled sexy-oom.service 2>/dev/null)
+oomd=$(systemctl is-active systemd-oomd.service 2>/dev/null)
+if grep -qw rd.live.image /proc/cmdline; then
+    check "memory guard" "$([ "$guard_enabled" = enabled ] && ! guard_active && ! user_guard_active && echo ok || echo fail)" \
+        "sexy-oom is ${guard_enabled:-missing}, and in the live session $(guard), for the user $(user_guard)"
+else
+    wait_for 60 guard_active
+    check "memory guard" "$(guard_active && [ "$oomd" != active ] && echo ok || echo fail)" \
+        "sexy-oom is $(guard), systemd-oomd is ${oomd:-missing}"
+    zram=$(zram_swap)
+    check "zram" "$([ -n "$zram" ] && echo ok || echo fail)" "swap in compressed memory: ${zram:-none}"
+    if [ -z "$greeter" ]; then
+        wait_for 60 user_guard_active
+        check "memory guard of the user" "$(user_guard_active && echo ok || echo fail)" "sexy-oom is $(user_guard)"
+    fi
 fi
 
 # What follows looks into the user's session; at the login screen there is none.
