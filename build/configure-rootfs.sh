@@ -167,6 +167,20 @@ grep -q '^GENTOO_MIRRORS=' /etc/portage/make.conf ||
 [ "$(portageq envvar GENTOO_MIRRORS)" = https://distfiles.gentoo.org ] ||
     { echo "GENTOO_MIRRORS is not the HTTPS mirror: $(portageq envvar GENTOO_MIRRORS)" >&2; exit 1; }
 
+# --- our own packages ----------------------------------------------------------
+# The package sets come with our repository (build/repo/sets.conf). Portage
+# does nothing at all when the system asks for a set it does not know.
+sets=$(emerge --list-sets --color=n 2>&1)
+! grep -q 'Error during set creation' <<<"$sets" ||
+    { echo "Portage cannot read the package sets: $sets" >&2; exit 1; }
+while read -r wanted; do
+    grep -qx "${wanted#@}" <<<"$sets" ||
+        { echo "the system asks for $wanted, which our repository does not have" >&2; exit 1; }
+done < /var/lib/portage/world_sets
+grep -q -v -E '^(#|$)' /var/db/repos/oboro/metadata/oboro/allowed_signers ||
+    echo ">>> WARNING: no key in build/repo/allowed_signers: systems installed from this" \
+         "image never get updates of our own packages" >&2
+
 # --- the name the start shows ---------------------------------------------------
 # The start prints what it does, beginning with "Booting initrd of ...": the
 # initramfs takes that name from /etc/os-release when it is made, which is

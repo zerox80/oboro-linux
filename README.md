@@ -962,6 +962,20 @@ closing the window, logging out or restarting does not lose an update.
   that `fwupd` reports. Firmware is listed for information only and does not
   count as an update to install. A timer looks once a day; the app looks when
   it is opened.
+- **Our own packages too.** The packages in [`overlay/`](overlay) and the sets
+  that say what belongs to the system come from us, not from Gentoo. After
+  Gentoo's information the updater fetches the newest state of ours, over
+  HTTPS from this repository's releases. It takes a state only if it is
+  signed with a key the system already has and has a higher number than the
+  one there; an older one is refused even though its signature is genuine.
+  The new tree then changes places with the old one in a single step. A
+  package that is new in a set is installed with the next update, and a new
+  set becomes part of the system once: whoever takes it out of
+  `/var/lib/portage/world_sets` keeps it out. If our server is away or hands
+  over something wrong, the app says so and Gentoo's updates go on.
+  `emerge --sync` does not fetch this;
+  `sudo PYTHONPATH=/usr/lib/oboro-updater python3 -m oboro_updater refresh-own`
+  does it by hand.
 - **How it is installed.** In four recorded phases: restore point, download,
   install, finish. Everything is downloaded before anything is installed. A
   package that fails is skipped and named at the end, also when emerge's
@@ -1017,11 +1031,28 @@ and is kept. With `--sync` it fetches Gentoo's current package information
 instead and reports the real pending updates, and with `--sync-apply` it
 installs them.
 
+`scripts/test-repo.sh` checks the way our own packages take, with the real
+Portage in a container of the rootfs image: it brings an 0.8.8 to it, publishes
+new states on a server in the container and fetches them, among them one signed
+by a stranger and one that is older. With `--build` it also installs sexy-oom
+from the overlay and looks whether its services are switched on. The keys are
+made for the test and deleted after it.
+
 Known limits:
 
 - Keeping a restore point swaps two subvolumes with two renames. A power cut
   between them leaves a machine that cannot start until the next keep builds
   `@` again from the restore point.
+- Someone between the computer and our server cannot change our packages or
+  bring back old ones, but can keep new ones away. The app cannot tell that
+  from a time without news, so it shows the day our packages are from.
+- Only packages and sets reach installed systems this way. Files that are
+  copied into the image (`build/rootfs-overlay/`, the updater itself, the
+  installer for .deb and .rpm files) are in no package and still need a
+  script like `scripts/upgrade-to-0.8.8.sh`.
+- A package set edited in `/var/db/repos/oboro/sets` is overwritten by the
+  next state. Packages of one's own belong into `world` (`emerge --noreplace`)
+  or into a set in `/etc/portage/sets`.
 - Updates come straight from Gentoo. Nobody has tested a given day's set on
   Oboro OS before it is offered, and a dependency conflict upstream stops the
   update with a message instead of being resolved.
@@ -1078,9 +1109,14 @@ Known limits:
   is compiled that way with little memory, a compiler process can be ended
   and the build fails.
 - A virtual machine is one large process and often the first to go.
-- Systems installed before this do not get it with an update: the package set
-  and `overlay/` are copied at installation and nothing refreshes them yet.
-  For the same reason a newer sexy-oom reaches new installations only.
+- Systems installed before this get it with an update only after
+  `scripts/upgrade-own-packages.sh` was run on them once (see "Publishing").
+  The package switches its services on when it is installed for the first time,
+  and they start with the next restart.
+- A sexy-oom that was installed by hand (`sexy-oom install-system`) goes before
+  the package and is left as it is. To change to the package: `sudo sexy-oom
+  uninstall-system`, then `sudo systemctl enable sexy-oom` and `sudo systemctl
+  --global enable sexy-oom`, then restart.
 
 ## Scroll speed
 
@@ -1308,6 +1344,59 @@ The download page and the script that puts the ISO and that page on web
 servers are not part of this repository. They are kept in a repository of
 their own, which takes the image and its `.sha256` from `out/` here.
 
+### Publishing our own packages
+
+Installed systems fetch the overlay and the package sets as a signed archive
+(see "Updates"). It is made from the last commit:
+
+1. Change `overlay/` or `build/portage/sets/`, raise the number in
+   `build/repo/serial`, and commit.
+2. `scripts/make-repo.sh --key ~/.ssh/oboro-repository` builds the archive and
+   its signed index into `out/repo/` and checks them with the updater's own
+   code. It stops if the number is not higher than the published one.
+3. It uploads nothing. It prints the `gh release` commands for that: the
+   archive first, the index that names it last.
+
+A mistake is not taken back by uploading the previous state, which every system
+refuses, but by a new one with a higher number.
+
+**The keys.** `build/repo/allowed_signers` holds the public keys installed
+systems accept. There should be two from the start: the one in use, and a spare
+one that is kept somewhere else and offline.
+
+```
+ssh-keygen -t ed25519 -C oboro-repository -f ~/.ssh/oboro-repository
+ssh-keygen -t ed25519 -C oboro-repository-spare -f <a USB stick>/oboro-repository-spare
+```
+
+Each public key gets a line `oboro namespaces="oboro-repository" ssh-ed25519
+AAAA...` in that file. Both private keys get a passphrase and stay out of this
+repository and out of GitHub's secrets: whoever has one can run anything as root
+on every installed system. That is also why the archive is signed at home and
+not by a workflow; somebody who takes over the GitHub account can then delete
+the archive, but not change it.
+
+The keys travel with the archive, so a new one replaces an old one like any
+other change. If the key in use is lost or stolen, make a new one, put it in
+that file in place of the old one, and sign with the spare. A system that was
+off for a long time may still know only older keys; `make-repo.sh` says when
+that is so, and a second `--key` signs with one of those as well. If both keys
+are lost, no installed system can be reached any more.
+
+**Systems installed before this** know neither the keys nor the way. Once per
+system, from a copy of this repository that has the keys in it:
+
+```
+sudo bash scripts/upgrade-own-packages.sh
+```
+
+It installs the updater that fetches our packages and puts the overlay with its
+sets and keys in place. It installs no package: what is new is in "Updates"
+afterwards. The first state should be published before that, or the app says
+that the server could not be reached. An image built without a key in
+`allowed_signers` works, but its systems never look for our packages; the build
+warns about it.
+
 ## Planned
 
 - The disk plan on the installer's summary page.
@@ -1328,6 +1417,8 @@ build/flatpak-apps      Flatpak applications installed into the image
 build/build-extras.sh   optional software as binary packages for the ISO
 build/prune-binpkgs.py  keeps the build's cache of compiled packages bounded
 build/install-sources.sh  our own files into the rootfs image, in one build step
+build/repo/             number, keys and addresses of what installed systems fetch of overlay/
+build/assemble-repo.sh  puts overlay/, the package sets and build/repo/ together
 build/artwork/          the drawing the boot menu's pictures are made from
 installer/extras.json   what that optional software is
 build/rootfs-overlay/   files copied into the system as they are
@@ -1358,6 +1449,9 @@ scripts/flutter.sh      Flutter for the installer's window, in the build's conta
 scripts/image-data.sh   the live system's locale, keyboard and zone data for the tests
 scripts/make-boot-art.py  makes those pictures (run when the drawing changes)
 scripts/upgrade-to-0.8.8.sh  brings an installed 0.8.6 or 0.8.7 to the start of 0.8.8
+scripts/upgrade-own-packages.sh  lets an installed system get our own packages with its updates
+scripts/make-repo.sh    makes and signs what installed systems fetch of our own packages
+scripts/test-repo.sh    tests that with the real Portage, in a container
 scripts/test-update.sh  updater tests on an installed system
 scripts/test-pkg.sh     .deb/.rpm installer tests on an installed system
 ```

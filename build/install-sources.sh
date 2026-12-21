@@ -35,5 +35,11 @@ put pkgtool/gui usr/lib/oboro-pkg/gui
 put scroll/oboro_scroll usr/lib/oboro-scroll/oboro_scroll
 put scroll/gui usr/lib/oboro-scroll/gui
 put build/portage/repos.conf/gentoo.conf etc/portage/repos.conf/gentoo.conf
+# Our repository as installed systems have it: overlay/ is there already, now
+# the package sets come with it. They were in /etc/portage/sets only so that
+# each package group could be a layer of its own; Portage takes a set that is
+# in both places for a mistake.
+bash "$ctx/build/assemble-repo.sh" "$ctx" "$root/var/db/repos/oboro"
+rm -f "$root"/etc/portage/sets/distro-*
 # Last, so that it can override anything above, as the COPY into / did.
 put build/rootfs-overlay .

@@ -68,6 +68,7 @@ def empty_status() -> dict:
         "progress": None,          # {"current": n, "total": n, "item": "..."}
         "updates": {"system": [], "flatpak": [], "firmware": []},
         "checked_at": None,
+        "own_packages_from": None,  # the day Oboro OS's own packages were published
         "finished_at": None,
         "restart_required": False,
         "failed_packages": [],     # names of what could not be updated, shown at the end

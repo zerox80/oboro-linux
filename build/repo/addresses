@@ -1,0 +1,5 @@
+# Where installed systems look for the next state of our packages: one address
+# per line, HTTPS only, tried in this order. The files behind it are what
+# scripts/make-repo.sh makes. A new address reaches installed systems with the
+# next state, so an old one has to go on working until they have that.
+https://github.com/zerox80/oboro-linux/releases/download/repository
