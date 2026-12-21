@@ -5,7 +5,7 @@ EAPI=8
 inherit gnome2-utils
 
 # Upstream publishes no release tags; this is the commit the version refers to.
-COMMIT="c235395bfcceb64473d27a8c971b5f7bcf3735db"
+COMMIT="05014620ead132a3d3c2e4ac679af81ff819f746"
 EXTENSION_UUID="gdx-dock@zerox80.github.io"
 
 DESCRIPTION="Full-width bottom dock for GNOME Shell with launcher and system controls"
