@@ -322,7 +322,7 @@ class Window(Adw.ApplicationWindow):
                              "Check again", "oboro-updater-check.service", details=True)
             elif status.get("restart_required"):
                 self.message("object-select-symbolic", "Updates installed",
-                             ("A new kernel was installed. It is used after a restart. "
+                             ("Some of it, such as a new kernel, is used after a restart. "
                               + notes).strip(),
                              "Restart", "restart")
             else:
@@ -331,12 +331,16 @@ class Window(Adw.ApplicationWindow):
                              "Check again", "oboro-updater-check.service")
         else:
             checked = (status.get("checked_at") or "")[:16].replace("T", " ")
+            # Someone who holds the newest state back cannot be told from a
+            # quiet month; the date is what there is to see.
+            own = status.get("own_packages_from")
             firmware = updates.get("firmware") or []
             extra = (f" Firmware updates are available for {len(firmware)} device(s). "
                      "Install them in Software.") if firmware else ""
             self.message("dialog-warning-symbolic" if notes else "object-select-symbolic",
                          "Nothing new found" if notes else "Up to date",
                          ((status.get("message") or "") + (f" Last checked {checked}." if checked else "")
+                          + (f" Oboro OS's own packages are from {own}." if own else "")
                           + extra + (" " + notes if notes else "")).strip(),
                          "Check for updates", "oboro-updater-check.service")
         return True

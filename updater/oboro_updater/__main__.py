@@ -1,6 +1,8 @@
 """The updater's privileged side, started by its systemd units.
 
     python -m oboro_updater check [--no-sync]   list pending updates
+    python -m oboro_updater refresh-own         fetch only the state of Oboro OS's own
+                                                packages (emerge --sync does not)
     python -m oboro_updater apply               install them
     python -m oboro_updater apply --resume      carry on after an interruption
     python -m oboro_updater boot                housekeeping at every start
@@ -13,7 +15,7 @@ from __future__ import annotations
 import json
 import sys
 
-from . import service, snapshots, state
+from . import overlay, service, snapshots, state
 
 
 def main(argv: list[str]) -> int:
@@ -29,6 +31,10 @@ def main(argv: list[str]) -> int:
         if command == "check":
             status = updater.check(sync="--no-sync" not in options)
             return 0 if status["phase"] != "failed" else 1
+        if command == "refresh-own":
+            notes = updater.refresh_own()
+            print("\n".join(notes) or f"Oboro OS's own packages: number {overlay.serial(overlay.REPO)}")
+            return 1 if notes else 0
         if command == "apply":
             status = updater.apply(resume="--resume" in options)
             return 0 if status["phase"] != "failed" else 1

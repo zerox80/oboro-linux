@@ -1,0 +1,3 @@
+# The number of this state of our packages. Installed systems only take a
+# higher one than they have. Raise it with every state that is published.
+1

@@ -1,0 +1,8 @@
+# The public keys whose signature installed systems accept for our packages:
+# the one in use and a spare one, kept somewhere else. README, "Publishing our
+# own packages", says how they are made. One line each:
+#
+#   oboro namespaces="oboro-repository" ssh-ed25519 AAAA...
+#
+# Whoever has one of the private keys can run anything as root on every
+# installed system. They are never put into this repository, nor on GitHub.

@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from oboro_updater import nvidia, service, snapshots, state  # noqa: E402
+from oboro_updater import nvidia, overlay, service, snapshots, state  # noqa: E402
 
 UUID = "99038f15-f694-4156-b8ea-bfe17924531d"
 KERNEL = "6.18.9-gentoo-dist-bin"
@@ -30,6 +30,11 @@ def paths(tmp_path, monkeypatch):
     timestamp.parent.mkdir(parents=True)
     timestamp.write_text(f"{int(time.time()) - 3600} (an hour ago)\n")
     monkeypatch.setattr(service, "REPO_TIMESTAMP", timestamp)
+    # No packages of our own unless a test puts them there.
+    monkeypatch.setattr(overlay, "REPO", tmp_path / "db/repos/oboro")
+    monkeypatch.setattr(overlay, "WORLD_SETS", tmp_path / "var/world_sets")
+    monkeypatch.setattr(overlay, "USER_SETS", tmp_path / "etc/portage/sets")
+    monkeypatch.setattr(service, "RESTART_FILE", tmp_path / "run/restart-required")
     # The machine the tests run on must not decide what they see.
     boot_id = tmp_path / "boot_id"
     boot_id.write_text("a1b2c3d4-0000-4000-8000-000000000001\n")

@@ -17,7 +17,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import emerge, flatpak, nvidia, snapshots, state
+from . import emerge, flatpak, nvidia, overlay, snapshots, state
 
 LOCK_FILE = Path("/run/oboro-updater/lock")
 # Secure Boot: set up by the installer on UEFI (usr/libexec/distro/secureboot).
@@ -32,6 +32,9 @@ DOWNLOAD_RETRY_SECONDS = 30
 # refresh only counts when the snapshot is younger than this.
 REPO_TIMESTAMP = Path("/var/db/repos/gentoo/metadata/timestamp.x")
 SNAPSHOT_MAX_AGE = 3 * 24 * 3600
+# Left by a package that switched a service on which only starts with the
+# system (see overlay/sys-apps/sexy-oom). In /run: gone after the restart.
+RESTART_FILE = Path("/run/oboro-updater/restart-required")
 
 
 RESTORE_POINT_NOTE = ("This is a restore point. Updates are installed from the normal system, "
@@ -116,8 +119,11 @@ class Updater:
         return snapshots.running_snapshot(self.snapshots.root())
 
     def _restart_needed(self) -> bool:
-        """A newer kernel is installed than the one running. Worked out afresh
-        each time: after the restart it has to turn false by itself."""
+        """A newer kernel is installed than the one running, or a package waits
+        for a restart. Worked out afresh each time: after the restart it has to
+        turn false by itself."""
+        if RESTART_FILE.exists():
+            return True
         newest = newest_kernel()
         return bool(newest and newest != running_kernel())
 
@@ -183,6 +189,10 @@ class Updater:
                 code, _ = self.run(["emerge", "--sync", "--quiet"])
                 synced = code == 0
             stale = self._snapshot_too_old() if sync and synced else None
+            # Our own packages, apart from Gentoo's: when our server is away or
+            # hands over something wrong, that is worth a line and no more.
+            # Gentoo's security updates do not wait for it.
+            own_notes = overlay.refresh(self.run, log_note) if sync and synced else []
             # Before the list is worked out: a hold put in place here changes it.
             try:
                 driver_notes, _ = self._keep_driver_series(fetch=False)
@@ -209,7 +219,7 @@ class Updater:
                                    "keeping newer ones from this computer.")
                 return self.status
 
-            notes = list(driver_notes)
+            notes = own_notes + driver_notes
             code, output = self.run(flatpak.list_argv())
             if code == 0:
                 apps = flatpak.parse_updates(output)
@@ -236,10 +246,20 @@ class Updater:
                 phase="failed" if error else ("ready" if installable else "idle"),
                 message="", error=error, updates=updates, checked_at=state.now(),
                 running_snapshot=None, kept_snapshot=self._kept_this_boot(),
-                failed_packages=[], notes=notes,
+                failed_packages=[], notes=notes, own_packages_from=overlay.date(),
             )
             state.write_json(state.LAST_CHECK_FILE, self.status)
             return self.status
+        finally:
+            lock.close()
+
+    def refresh_own(self) -> list[str]:
+        """Only our own packages' state, for whoever runs emerge by hand."""
+        lock = self._lock()
+        try:
+            if self._running_snapshot():
+                raise UpdateError(RESTORE_POINT_NOTE)
+            return overlay.refresh(self.run, log_note)
         finally:
             lock.close()
 
