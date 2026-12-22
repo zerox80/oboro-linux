@@ -24,7 +24,7 @@ Early. The table says what exists and how far it has been verified.
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
 | The same in a compatibility environment (Ubuntu or Fedora container) | Written and unit-tested against a stand-in for podman; **not yet run in a VM** |
 | CI workflow (`.github/workflows/build-iso.yml`) | Written, never run |
-| Memory guard (sexy-oom, `overlay/`) | Preinstalled and switched on, off in the live session. Tried in VMs with the package laid over the 0.9.0 ISO: a program that fills the memory is ended at 90 % and the desktop goes on, and a process with the updater's protection is passed over. The self-test checks that it runs on an installed system and not on the medium. An ISO with it has not been built yet, and `emerge` itself has not been run into full memory |
+| Memory guard (sexy-oom, `overlay/`) | Preinstalled and switched on, off in the live session. Tried in VMs with version 1.0.1 of the package laid over the 0.9.0 ISO: a program that fills the memory is ended at 90 % and the desktop goes on, and a process with the updater's protection is passed over. The self-test checks that it runs on an installed system and not on the medium. An ISO with it has not been built yet, and `emerge` itself has not been run into full memory |
 | Updater (`updater/`) | Works in a VM: finds and installs updates, resumes after a power cut, restore points can be started and kept. See below |
 | NVIDIA driver and media formats from the medium | Install and are checked in a VM; the driver has never driven a real card |
 | Secure Boot | Stays on: the ISO and installed systems start through shim, signed by Microsoft. In VMs with Secure Boot on and Microsoft's keys: the live system and an installation in each of the three ways start, and the firmware's keys stay unchanged. See below |
@@ -1089,6 +1089,11 @@ switched on for everyone; the installer does not ask about it.
   processes as needed. If none stands out it takes the largest. When memory
   fills up very fast it acts a little earlier. A notification says what was
   ended.
+- **A machine that only waits.** When the programs need more memory than
+  they get, the kernel can move the same pages to zram and back without the
+  90 % ever being reached. If everything has waited for memory for eight
+  seconds and at least half of the RAM is in use, sexy-oom ends processes of
+  the program that grew the most.
 - **Updates are left alone.** sexy-oom passes over every process with a
   negative `oom_score_adj`. The updater's services and the package installer's
   helper carry -1, and everything they start inherits it, so no package stays
