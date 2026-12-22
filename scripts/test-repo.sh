@@ -146,7 +146,7 @@ if [ "$1" = 1 ]; then
     export FEATURES="-ipc-sandbox -network-sandbox -pid-sandbox -mount-sandbox" MAKEOPTS=-j2
     unset CURL_CA_BUNDLE
     systemctl disable sexy-oom.service >/dev/null 2>&1; systemctl --global disable sexy-oom.service >/dev/null 2>&1
-    [ ! -d /var/db/pkg/sys-apps/sexy-oom-1.0.1 ] || emerge --unmerge --quiet sys-apps/sexy-oom >/dev/null 2>&1
+    ! compgen -G "/var/db/pkg/sys-apps/sexy-oom-*" >/dev/null || emerge --unmerge --quiet sys-apps/sexy-oom >/dev/null 2>&1
     system=/etc/systemd/system/multi-user.target.wants/sexy-oom.service
     user=/etc/systemd/user/default.target.wants/sexy-oom.service
     mkdir -p /run/systemd/system        # as on a system that runs
