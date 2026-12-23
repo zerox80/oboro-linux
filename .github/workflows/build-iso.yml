@@ -40,7 +40,7 @@ jobs:
             python3-pytest qemu-system-x86 qemu-utils ovmf libarchive-tools
 
       - name: Unit tests
-        run: python3 -m pytest -q installer/tests updater/tests pkgtool/tests scroll/tests
+        run: python3 -m pytest -q installer/tests updater/tests pkgtool/tests scroll/tests bgapps/tests
 
       - name: Enable KVM
         run: |

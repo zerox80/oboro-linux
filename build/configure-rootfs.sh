@@ -105,6 +105,9 @@ grep -qx 'GRUB_THEME="/boot/grub/themes/oboro/theme.txt"' /etc/default/grub ||
 eselect gnome-shell-extensions enable gdx-dock@zerox80.github.io
 # Picks up the overrides under /usr/share/glib-2.0/schemas (pinned apps).
 glib-compile-schemas /usr/share/glib-2.0/schemas
+# Our own application icons are copied in after the packages made the
+# cache, which GTK then takes as outdated and passes over.
+gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor
 
 # The dock opens GNOME Console. Portage must have left out VTE's test
 # terminal, including the xdg-terminal-exec symlink even if it is dangling.
@@ -156,6 +159,7 @@ PY
 python3 -m compileall -q /usr/lib/oboro-updater
 python3 -m compileall -q /usr/lib/oboro-pkg
 python3 -m compileall -q /usr/lib/oboro-scroll
+python3 -m compileall -q /usr/lib/oboro-bgapps
 
 # --- package information over HTTPS ------------------------------------------
 # Portage's default mirror is plain HTTP. The snapshots are signed, but

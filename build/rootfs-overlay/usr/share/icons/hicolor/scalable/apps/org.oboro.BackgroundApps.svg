@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- Background Apps: a list of programs, the last one faded into the background. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8db3a3"/>
+      <stop offset="1" stop-color="#5e8b7e"/>
+    </linearGradient>
+  </defs>
+  <rect x="12" y="16" width="104" height="104" rx="24" fill="#456e60"/>
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#face)"/>
+  <rect x="28" y="31" width="72" height="19" rx="9.5" fill="#f4f7f3"/>
+  <circle cx="38.5" cy="40.5" r="5" fill="#5e8b7e"/>
+  <rect x="49" y="38" width="36" height="5" rx="2.5" fill="#bfd2c9"/>
+  <rect x="28" y="56" width="72" height="19" rx="9.5" fill="#f4f7f3"/>
+  <circle cx="38.5" cy="65.5" r="5" fill="#5e8b7e"/>
+  <rect x="49" y="63" width="27" height="5" rx="2.5" fill="#bfd2c9"/>
+  <g opacity="0.5">
+    <rect x="28" y="81" width="72" height="19" rx="9.5" fill="#f4f7f3"/>
+    <circle cx="38.5" cy="90.5" r="5" fill="#5e8b7e"/>
+    <rect x="49" y="88" width="40" height="5" rx="2.5" fill="#bfd2c9"/>
+  </g>
+</svg>

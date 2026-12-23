@@ -4,6 +4,7 @@ installer/tests
 updater/tests
 pkgtool/tests
 scroll/tests
+bgapps/tests
 **/__pycache__
 **/.pytest_cache
 .claude

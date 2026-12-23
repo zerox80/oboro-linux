@@ -19,6 +19,7 @@ Early. The table says what exists and how far it has been verified.
 | Boot test (`scripts/test-qemu.sh`) | Passes on UEFI and legacy BIOS, as DVD and as USB stick; checks session, sound, dock, pinned apps, Chromium and the applied scroll scale |
 | GDX Dock and scroll shim (`overlay/`) | Preinstalled and checked by the boot test. The shim is loaded through GNOME Shell's `LD_PRELOAD`, which programs started from the desktop inherit, so it is loaded into those too |
 | Scroll settings (`scroll/`) | Works in a VM with a mouse wheel: a slider moved in the window changes the scale the shim applies to the next wheel step. The touchpad and pointing stick sliders have never been tried with such a device. See below |
+| Background Apps (`bgapps/`) | Tried on an installed 0.8.8: lists the session's programs, also those without a window, and quits one with every process it started. Not yet in an ISO or a VM. See below |
 | Installer (`installer/`) | Our own, written in Flutter, in 17 languages. Unit, widget and translation tests pass. The VM tests install with it unattended, talking to its helper the way the window does; the window itself is tested without a display. See below |
 | Installer on legacy BIOS | Layout and rules are written and unit-tested, never run |
 | Installer for `.deb` and `.rpm` files (`pkgtool/`) | Directly on the system: works in a VM for packages that fit; others are refused with the reason. See below |
@@ -57,7 +58,7 @@ scripts/try-installer.sh     # try the installer by hand against simulated disks
 scripts/test-update.sh       # updater: power cut in mid-update, resume, restore point
 scripts/test-pkg.sh          # .deb/.rpm installer: real packages from Debian and Fedora
 scripts/test-pkg.sh --env    # the same in compatibility environments (Ubuntu, Fedora)
-python3 -m pytest installer/tests updater/tests pkgtool/tests scroll/tests
+python3 -m pytest installer/tests updater/tests pkgtool/tests scroll/tests bgapps/tests
 scripts/image-data.sh        # the live system's locale, keyboard and zone data, for:
 OBORO_TEST_ROOT=out/image-data python3 -m pytest installer/tests
 scripts/flutter.sh test      # the installer window's unit, widget and translation tests
@@ -1179,6 +1180,95 @@ the line into a comment. Reset, undo and a file edited by hand were tried the
 same way. A VM has no touchpad and no pointing stick: their sliders write
 their settings like the others, but their effect has not been seen.
 
+## Background apps
+
+"Background Apps" in the application menu lists every program of the session
+that is running, also one whose window is closed: a chat program, a password
+manager, a VPN's window. Other desktops keep such programs in a tray; GNOME has
+none, so they go on unseen. There is one row per program, however many
+processes it has, with how many there are, its memory and its CPU use. A
+right-click on it opens its menu (so does a long press on a touchscreen, its
+⋮ button, or Enter):
+
+- **Quit Completely** asks the program first. Its own processes, those whose
+  parent is not part of it, get SIGTERM and have four seconds to end what they
+  started; sending it to every process at once would have a browser see its
+  helpers die under it, which it takes for a crash. What is left then gets
+  SIGTERM too, and two seconds later the whole of it SIGKILL.
+- **Force Quit** starts with SIGKILL.
+
+What belongs to a program is what systemd keeps together. GNOME Shell starts
+every application in a scope of its own in the user's `app.slice`
+(`app-gnome-<id>-<pid>.scope`), Flatpak does the same for each sandbox,
+Chromium and Electron move their main process into one more
+(`app-<id>-<pid>.scope`), and systemd starts what is autostarted as
+`app-<id>@autostart.service`. Every unit with the same application id is one
+program: Discord's launcher script and Discord itself are one row, and so are
+two Bitwarden sandboxes. Quitting it ends every process in them, also those
+started from it, such as a terminal's shells or an editor's language servers.
+
+Not every application gets a scope. What the session bus starts, as GNOME
+starts Files, Settings, Console or Text Editor (`--gapplication-service`),
+runs where dbus-daemon runs, in `session.slice/dbus.service`, among the bus's
+own services; GNOME Software runs as a service of its own. Such a program
+holds its application id as a name on the session bus, and is known by that
+when a desktop entry that is not hidden goes by the same id. A process that a
+program started but that sits outside its scope, as Electron's helpers do when
+they are forked before the program moved into its scope, is the program's by
+its parent; so is what runs in a terminal. These loose processes share a
+cgroup with other things, so they are signalled one by one, each only while
+it is still the process it was (its start time is compared), and their
+cgroup is never killed as a whole.
+
+The desktop's own services are not listed, nor what GNOME's session starts as
+a part of the desktop (`X-GNOME-AutoRestart`), nor hidden applications.
+
+Whether a program has a window GNOME tells only for sandboxed ones, through
+the desktop portal's list of background apps, which GNOME's quick settings
+show too. Those are marked "In Background" and come first. For any other
+program GNOME Shell does not say (its introspection interface refuses other
+callers), and it is listed without the mark.
+
+The memory is the program's own, its shared memory and what the kernel keeps
+for it (`anon`, `shmem` and `kernel` in the cgroups' `memory.stat`): what
+quitting gives back. `memory.current` counts the cache of the files it read
+as well, which for a program that read a lot is gigabytes and stays when it
+ends.
+
+The window is in English and German, and in colours of its own, a soft sage,
+light or dark as the system is set.
+
+### How this is tested
+
+The unit tests (`bgapps/tests`) cover how unit names become programs (as
+GNOME Shell, Flatpak, GLib, Chromium, systemd and dbus-broker name them,
+escaped and not), programs the session bus started, processes outside their
+program's scope and in a terminal, what is left out, how the units of a
+program are added up, and quitting, also of loose processes, never their
+cgroup, and not of a pid another process got meanwhile:
+with made-up processes which process is signalled when, and with real ones a
+program whose children outlive it, one that ignores SIGTERM and one that is
+force-quit. No test touches a real cgroup.
+
+The window was tried on an installed 0.8.8 (GNOME 50), not yet in an ISO or a
+VM. It listed Bitwarden as two Flatpak sandboxes in one row, marked as in the
+background, Chromium (a Flatpak with a window, not marked), Discord, Mullvad
+VPN and two other Electron applications, each as one program, and left out
+GNOME's disk utility notifier. Programs made for the test with
+`systemd-run --user --scope` in `app.slice` were quit from the menu: one ended
+on SIGTERM, one that ignored it was killed after six seconds, and their scopes
+were gone. The menu was opened from a script in the running window, at the
+place a right-click would; a real click has not been recorded.
+
+At first the programs the session bus starts were missing, so all 206
+processes of the session were then gone through as `ps` lists them: 137 are
+under the 11 programs listed, now with Files, Settings, Console, Text Editor
+and GNOME Software, and the other 69 are GNOME's own (the shell, Xwayland,
+IBus, PipeWire, the settings daemons, portals, gvfs, Evolution's data
+services, the file indexer, the keyring). GNOME Clocks, started through D-Bus
+for the test, was found in `dbus.service` and quit from there, and every
+other process in that cgroup kept running.
+
 ## Software from .deb and .rpm files
 
 Opening a `.deb` or `.rpm` file starts "Package Installer". It shows what the
@@ -1442,6 +1532,9 @@ pkgtool/tests/          unit tests
 scroll/oboro_scroll/    the scroll shim's settings file, and what the session gave the shim
 scroll/gui/             the "Scrolling" window (GTK 4)
 scroll/tests/           unit tests
+bgapps/oboro_bgapps/    which processes make up a program, and how one is quit
+bgapps/gui/             the "Background Apps" window (GTK 4)
+bgapps/tests/           unit tests
 scripts/test-qemu.sh    boot test
 scripts/test-install.sh installation tests against a simulated Windows disk
 scripts/tamper-boot-menu.py  edits /boot of an installed disk image, as the TPM test's attacker

@@ -1,0 +1,2 @@
+#!/bin/bash
+exec python3 /usr/lib/oboro-bgapps/gui/oboro_bgapps_gui.py "$@"

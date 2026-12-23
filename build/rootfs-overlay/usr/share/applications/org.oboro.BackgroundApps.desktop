@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Background Apps
+Name[de]=Hintergrundprogramme
+Comment=See every program that is running, also without a window, and quit it completely
+Comment[de]=Alle laufenden Programme sehen, auch ohne Fenster, und komplett beenden
+Exec=oboro-bgapps
+Icon=org.oboro.BackgroundApps
+Terminal=false
+Categories=System;Monitor;
+Keywords=background;running;tray;quit;close;kill;process;
+Keywords[de]=Hintergrund;laufend;Tray;beenden;schließen;Prozess;
+StartupNotify=true

@@ -34,6 +34,8 @@ put pkgtool/oboro_pkg usr/lib/oboro-pkg/oboro_pkg
 put pkgtool/gui usr/lib/oboro-pkg/gui
 put scroll/oboro_scroll usr/lib/oboro-scroll/oboro_scroll
 put scroll/gui usr/lib/oboro-scroll/gui
+put bgapps/oboro_bgapps usr/lib/oboro-bgapps/oboro_bgapps
+put bgapps/gui usr/lib/oboro-bgapps/gui
 put build/portage/repos.conf/gentoo.conf etc/portage/repos.conf/gentoo.conf
 # Our repository as installed systems have it: overlay/ is there already, now
 # the package sets come with it. They were in /etc/portage/sets only so that

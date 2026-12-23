@@ -102,9 +102,11 @@ vm_overlay() {
         --transform 's,^pkgtool/gui,usr/lib/oboro-pkg/gui,' \
         --transform 's,^scroll/oboro_scroll,usr/lib/oboro-scroll/oboro_scroll,' \
         --transform 's,^scroll/gui,usr/lib/oboro-scroll/gui,' \
+        --transform 's,^bgapps/oboro_bgapps,usr/lib/oboro-bgapps/oboro_bgapps,' \
+        --transform 's,^bgapps/gui,usr/lib/oboro-bgapps/gui,' \
         installer/diskguard installer/oboro_installer \
         updater/oboro_updater updater/gui pkgtool/oboro_pkg pkgtool/gui \
-        scroll/oboro_scroll scroll/gui "${app_args[@]}" \
+        scroll/oboro_scroll scroll/gui bgapps/oboro_bgapps bgapps/gui "${app_args[@]}" \
         -C build/rootfs-overlay .
     # fw_cfg hands the file to the guest a few bytes at a time, and with the
     # installer's window the archive is tens of megabytes: compressed it
