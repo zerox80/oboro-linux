@@ -66,6 +66,9 @@ ARG JOBS=4
 COPY --from=portage /var/db/repos/gentoo /var/db/repos/gentoo
 COPY build/portage/make.conf /etc/portage/make.conf
 
+# build.sh puts build/emerge-in-memory.sh in front of emerge for every step:
+# when memory runs out, it goes on with fewer jobs than JOBS.
+#
 # Options for every emerge below. The namespace sandboxes need privileges a
 # rootless build container does not have; the file-system sandbox stays on.
 #

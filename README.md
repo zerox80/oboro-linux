@@ -100,6 +100,19 @@ takes roughly 15 to 20 minutes. The image is compressed with zstd level 6;
 Do not set `JOBS` to anything but the default: it is part of the cache key, and
 another value rebuilds every package.
 
+The whole build, podman included, uses at most 70 % of the computer's memory;
+the rest stays for everything else that runs on it. The limit is a cgroup (v2)
+that `build/build.sh` sets up through the user's systemd, and the kernel
+enforces it. Swap is not allowed on top, because with zram that would be memory
+again. When the build reaches the limit, the kernel ends its largest process,
+usually a compiler, and the build goes on by itself with a quarter fewer jobs
+(12, 9, 6, 4, 3, 2, 1) and fewer packages at a time. Packages that are finished
+stay installed, only those that were being compiled start over. The lower
+number holds until the end of that build, and it is not part of the cache key.
+The same happens when sexy-oom on the host ends a compiler. Only if a package
+does not fit with a single job does the build stop. `MEMORY_PERCENT=50
+build/build.sh` sets another limit (30 to 100), `MEMORY_PERCENT=off` none.
+
 The test VM only ever sees a disk image file under `out/test`. No script in
 this repository writes to a physical disk.
 

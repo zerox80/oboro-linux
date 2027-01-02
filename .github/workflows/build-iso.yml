@@ -68,6 +68,8 @@ jobs:
       - name: Build ISO
         env:
           SNAPSHOT: ${{ inputs.snapshot }}
+          # The runner does nothing else, so the build may have all of it.
+          MEMORY_PERCENT: "off"
         run: |
           if [ "$SNAPSHOT" = latest ]; then
             build/build.sh --latest

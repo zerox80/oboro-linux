@@ -9,6 +9,8 @@
 #   build/build.sh --image     stop after the rootfs image (no ISO)
 #
 # Environment: JOBS (parallel build jobs), OUT (output directory),
+#              MEMORY_PERCENT (how much of the computer's memory the whole
+#              build may use, 30 to 100, default 70; "off" for no limit),
 #              SQUASHFS_LEVEL (zstd level 1-22, lower is faster; default 6,
 #              use 15 for a release),
 #              SECUREBOOT_DIR (the key the ISO's boot chain is signed with,
@@ -74,8 +76,71 @@ extras_image="localhost/${DISTRO_ID}-extras:$IMAGE_TAG"
 tools_image="localhost/${DISTRO_ID}-isotools:$IMAGE_TAG"
 SECUREBOOT_DIR=${SECUREBOOT_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/${DISTRO_ID}-secureboot}
 
+# --- memory ------------------------------------------------------------------
+# Everything podman starts for the build, and podman itself, runs in one
+# cgroup (v2), a slice of the user's systemd. The kernel holds all of it
+# together to MEMORY_PERCENT of the RAM; the rest is for everything else on
+# the computer. Swap is not allowed on top: with zram it would be RAM again.
+# Two builds at the same time share the slice.
+#
+# At the limit the kernel ends the largest process of the build, usually a
+# compiler. build/emerge-in-memory.sh then goes on with fewer jobs inside the
+# same step. JOBS stays what it was, it is part of the cache key.
+MEMORY_PERCENT=${MEMORY_PERCENT:-70}
+in_slice=() slice_parent=() slice_events=/dev/null
+if [ "$MEMORY_PERCENT" != off ]; then
+    # Not less than 30: mksquashfs takes a quarter of the RAM for itself.
+    [[ $MEMORY_PERCENT =~ ^[0-9]{2,3}$ ]] && [ "$MEMORY_PERCENT" -ge 30 ] && [ "$MEMORY_PERCENT" -le 100 ] ||
+        { echo "MEMORY_PERCENT must be 30 to 100 or off, not '$MEMORY_PERCENT'" >&2; exit 2; }
+    slice="${DISTRO_ID}build.slice"
+    cgroup=
+    if [ "$(podman info --format '{{.Host.CgroupsVersion}} {{.Host.CgroupManager}}')" = "v2 systemd" ] &&
+        systemctl --user set-property --runtime "$slice" "MemoryMax=$MEMORY_PERCENT%" MemorySwapMax=0 &&
+        systemctl --user start "$slice"; then
+        cgroup=/sys/fs/cgroup$(systemctl --user show --property ControlGroup --value "$slice")
+    fi
+    # What the kernel says counts, not what was asked for.
+    limit=$(cat "$cgroup/memory.max" 2>/dev/null || true)
+    [[ $limit =~ ^[0-9]+$ ]] ||
+        { echo "The memory limit cannot be set: it needs cgroup v2 with the memory controller and a systemd" \
+               "user session. MEMORY_PERCENT=off builds without a limit." >&2; exit 1; }
+    echo ">>> memory: at most $((limit / 1048576)) MiB ($MEMORY_PERCENT %) for the whole build"
+    in_slice=(systemd-run --user --scope --quiet --slice="$slice" --)
+    slice_parent=(--cgroup-parent "$slice")
+    slice_events=$cgroup/memory.events
+fi
+
+# The jobs allowed at the moment, for the steps in the containers. Not in /tmp,
+# from which some systems run no programs.
+build_jobs=$(mktemp -d -p "${TMPDIR:-/var/tmp}")
+trap 'rm -rf "$build_jobs"' EXIT
+echo "$JOBS" > "$build_jobs/jobs"
+install -m 0755 build/emerge-in-memory.sh "$build_jobs/emerge"
+
+oom_kills() { awk '$1 == "oom_kill" { n = $2 } END { print n + 0 }' "$slice_events"; }
+
+# Runs a podman build in the slice. If memory ends something other than what
+# emerge started (podman itself, another step), the build is started again
+# with fewer jobs; podman goes on after the last finished layer.
+in_memory() { # <command...>
+    local before status jobs
+    while :; do
+        before=$(oom_kills) status=0
+        "${in_slice[@]}" "$@" || status=$?
+        [ "$status" != 0 ] || return 0
+        [ "$(oom_kills)" -gt "$before" ] || [ "$status" = 137 ] || return "$status"
+        jobs=$(cat "$build_jobs/jobs")
+        [ "$jobs" -gt 1 ] || { echo ">>> memory ran out with a single job" >&2; return "$status"; }
+        jobs=$((jobs * 3 / 4))
+        echo "$jobs" > "$build_jobs/jobs"
+        echo ">>> memory ran out: starting this stage again with $jobs jobs" >&2
+    done
+}
+
 build_stage() { # <stage> <tag>
-    podman build "$pull" --target "$1" --tag "$2" \
+    in_memory podman build "$pull" --target "$1" --tag "$2" "${slice_parent[@]}" \
+        --volume "$build_jobs:/run/build-jobs:z" \
+        --volume "$build_jobs/emerge:/usr/local/sbin/emerge:ro" \
         --build-arg STAGE3_TAG="$STAGE3_TAG" \
         --build-arg PORTAGE_TAG="$PORTAGE_TAG" \
         --build-arg JOBS="$JOBS" \
@@ -118,7 +183,7 @@ echo ">>> ISO"
 mkdir -p "$OUT"
 # The rootfs image is mounted with a throwaway writable layer, so the image
 # itself stays untouched. No network is needed to assemble the ISO.
-podman run --rm --network=none --security-opt label=disable \
+"${in_slice[@]}" podman run --rm --network=none --security-opt label=disable "${slice_parent[@]}" \
     --mount "type=image,source=${rootfs_image},destination=/rootfs,rw=true" \
     --mount "type=image,source=${extras_image},destination=/extras" \
     --volume "$OUT:/out" \
